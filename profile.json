@@ -1,0 +1,46 @@
+{
+  "login": "sstjepa",
+  "name": ["Vuk", "Stjepanović"],
+  "reels": "VUK",
+  "about": [
+    "I build software for the iGaming industry from Niš, Serbia.",
+    "Faculty of Electronic Engineering, University of Niš."
+  ],
+  "tools": "C#, JavaScript, Kotlin, Python and C++, with ASP.NET Core, React, Jetpack Compose, MongoDB and Firebase. Tested with NUnit and Playwright.",
+  "links": [
+    ["LinkedIn", "https://www.linkedin.com/in/sstjepa"],
+    ["YouTube", "https://www.youtube.com/@sstjepa"],
+    ["Instagram", "https://www.instagram.com/sstjepa/"],
+    ["X", "https://x.com/sstjepa"]
+  ],
+  "projects": [
+    {
+      "repo": "City-Slagalica",
+      "title": "City Slagalica",
+      "text": "Android game for exploring a city: reach a place, unlock its quiz, climb the leaderboard.",
+      "tech": "Kotlin, Jetpack Compose, Firebase",
+      "symbol": "pin"
+    },
+    {
+      "repo": "MMS_Projekat",
+      "title": "MMS",
+      "text": "Image editor: a desktop client and a server that applies filters, with undo and redo.",
+      "tech": "C#, WPF, ASP.NET Core",
+      "symbol": "picture"
+    },
+    {
+      "repo": "PythonProject",
+      "title": "Atoll",
+      "text": "Hex-board strategy game for two players or against the computer.",
+      "tech": "Python",
+      "symbol": "hexes"
+    },
+    {
+      "repo": "Projekat-ZI",
+      "title": "ZI",
+      "text": "Desktop file encryption with RC4 and XTEA-CBC written from scratch.",
+      "tech": "C#, Windows Forms",
+      "symbol": "lock"
+    }
+  ]
+}

@@ -8,7 +8,7 @@
 <a href="https://x.com/sstjepa"><img src="assets/link-x.svg" width="160" alt="X"></a>
 </p>
 
-<picture><source media="(max-width: 600px)" srcset="assets/activity-phone.svg"><img src="assets/activity.svg" width="100%" alt="3 contributions in the last 12 months, current streak in days: 1"></picture>
+<picture><source media="(max-width: 600px)" srcset="assets/activity-phone.svg"><img src="assets/activity.svg" width="100%" alt="4 contributions in the last 12 months, current streak in days: 1"></picture>
 
 <p align="center">
 <img src="assets/project-City-Slagalica.svg" width="410" alt="City Slagalica: Android game for exploring a city: reach a place, unlock its quiz, climb the leaderboard. Kotlin, Jetpack Compose, Firebase">

@@ -16,18 +16,21 @@ from fontTools.ttLib import TTFont
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 
-ENAMEL, ENAMEL_DARK, CHROME = "#0F5E68", "#0A434B", "#D3DCDD"
+ENAMEL, CHROME = "#0F5E68", "#D3DCDD"
 PAPER, INK = "#FBFCF7", "#14262B"
+ENAMEL_LIGHT = "#2C7F89"
 CHERRY, LEMON, LEAF, PLUM = "#D62839", "#F6C62F", "#2F8F5B", "#6C3A8E"
 
 # ---------- data ----------
 
 QUERY = """query($login: String!) { user(login: $login) {
+  createdAt
   contributionsCollection { contributionCalendar { totalContributions
     weeks { contributionDays { date contributionCount } } } }
   repositories(first: 100, privacy: PUBLIC, isFork: false, ownerAffiliations: OWNER,
                orderBy: {field: PUSHED_AT, direction: DESC}) {
-    nodes { name description url primaryLanguage { name } } } } }"""
+    nodes { name description url primaryLanguage { name }
+      languages(first: 20) { edges { size node { name } } } } } } }"""
 
 
 def fetch(login):
@@ -44,7 +47,8 @@ def fetch(login):
     calendar = user["contributionsCollection"]["contributionCalendar"]
     days = [(date.fromisoformat(d["date"]), d["contributionCount"])
             for week in calendar["weeks"] for d in week["contributionDays"]]
-    return days, calendar["totalContributions"], user["repositories"]["nodes"]
+    repos = [r for r in user["repositories"]["nodes"] if r["name"] != login]
+    return days, calendar["totalContributions"], user["createdAt"][:4], repos
 
 
 def current_streak(days):
@@ -94,7 +98,7 @@ class Font:
         return lines
 
 
-SLAB, TEXT, BOLD = Font("AlfaSlabOne-Regular.ttf"), Font("Barlow-Medium.ttf"), Font("Barlow-Bold.ttf")
+SLAB, TEXT, SEMI = Font("AlfaSlabOne-Regular.ttf"), Font("Barlow-Medium.ttf"), Font("Barlow-SemiBold.ttf")
 
 
 def rect(x, y, w, h, fill, r=0, extra=""):
@@ -149,9 +153,9 @@ def symbol(name, cx, cy, size):
     return f'<g transform="translate({cx - size / 2:.1f} {cy - size / 2:.1f}) scale({size / 100:.3f})">{SYMBOLS[name]}</g>'
 
 
-SHADE = (f'<linearGradient id="shade" x2="0" y2="1"><stop offset="0" stop-color="{INK}" stop-opacity=".5"/>'
+SHADE = (f'<linearGradient id="shade" x2="0" y2="1"><stop offset="0" stop-color="{INK}" stop-opacity=".34"/>'
          f'<stop offset=".28" stop-color="{INK}" stop-opacity="0"/><stop offset=".72" stop-color="{INK}" stop-opacity="0"/>'
-         f'<stop offset="1" stop-color="{INK}" stop-opacity=".5"/></linearGradient>')
+         f'<stop offset="1" stop-color="{INK}" stop-opacity=".34"/></linearGradient>')
 
 
 def svg(width, height, body, defs="", style=""):
@@ -210,9 +214,15 @@ def paragraph(lines, x, y, size, width, fill, leading=1.35, font=TEXT):
     return out
 
 
+def cabinet(width, height, radius):
+    """Enamel body with one pressed line that follows its edge."""
+    return rect(0, 0, width, height, ENAMEL, radius) + rect(
+        10, 10, width - 20, height - 20, "none", radius - 10, f'stroke="{ENAMEL_LIGHT}" stroke-width="2"')
+
+
 def hero(profile):
     defs, reels = window(56, 56, 146, 288, profile["reels"])
-    body = rect(0, 0, 930, 400, ENAMEL, 34) + reels
+    body = cabinet(930, 400, 34) + reels
     for i, part in enumerate(profile["name"]):
         body += SLAB.draw(part, 556, 118 + i * 56, 52, PAPER)
     body += paragraph(profile["about"], 556, 232, 23, 340, PAPER)
@@ -226,96 +236,158 @@ def hero(profile):
 
 def hero_phone(profile):
     defs, reels = window(40, 40, 101, 196, profile["reels"])
-    body = rect(0, 0, 400, 500, ENAMEL, 26) + reels
+    body = cabinet(400, 500, 26) + reels
     for i, part in enumerate(profile["name"]):
         body += SLAB.draw(part, 26, 308 + i * 44, 41, PAPER)
     body += paragraph(profile["about"], 26, 394, 19, 350, PAPER, 1.3)
     return svg(400, 500, body, defs, HERO_STYLE)
 
 
-# ---------- activity: the last four weeks on seven reels ----------
+# ---------- everything under the machine: quiet, in GitHub's light or dark theme ----------
 
-PAYS = [(1, "cherry", "1 contribution"), (2, "lemon", "2 or 3"), (4, "bell", "4 to 6"), (7, "seven", "7 or more")]
+THEMES = {
+    "light": {"text": INK, "second": "#43545A", "muted": "#5F7076", "line": "#D5DDDC", "empty": "#EAEFED", "accent": ENAMEL, "page": "#FFFFFF"},
+    "dark": {"text": "#EDF2F1", "second": "#B4C1C3", "muted": "#8D9DA1", "line": "#2B363A", "empty": "#1B2428", "accent": "#62BAC4", "page": "#0D1117"},
+}
+PAYS = [(1, "cherry", "1"), (2, "lemon", "2 or 3"), (4, "bell", "4 to 6"), (7, "seven", "7 or more")]
 
 
 def symbol_for(count):
     return [name for least, name, _ in PAYS if count >= least][-1]
 
 
-def grid(days, streak, x, y, w, h, gap):
-    """Rows are weeks, Monday first. The running streak is lit."""
-    counts, today = dict(days), days[-1][0]
-    monday = today.toordinal() - today.weekday() - 21
-    out = rect(x - 12, y - 12, 7 * w + 6 * gap + 24, 4 * h + 24, CHROME, 16)
-    out += rect(x - 5, y - 5, 7 * w + 6 * gap + 10, 4 * h + 10, INK, 9)
-    for column, label in enumerate(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]):
-        left = x + column * (w + gap)
-        out += rect(left, y, w, 4 * h, PAPER, 5)
-        for row in range(4):
-            day = date.fromordinal(monday + row * 7 + column)
-            cx, cy = left + w / 2, y + row * h + h / 2
-            if day in streak:
-                out += rect(left, y + row * h, w, h, LEMON, 5, 'fill-opacity=".45"')
-            if counts.get(day):
-                out += symbol(symbol_for(counts[day]), cx, cy, min(w, h) * .74)
-            elif day <= today:
-                out += f'<circle cx="{cx}" cy="{cy}" r="4" fill="{INK}" fill-opacity=".22"/>'
-        out += rect(left, y, w, 4 * h, "url(#shade)", 5, 'opacity=".3"')
-        out += TEXT.draw(label, left + w / 2, y + 4 * h + 38, 18, PAPER, "middle")
+def tile(name, x, y, size, radius, theme):
+    """A symbol on a piece of reel paper."""
+    edge = f'stroke="{theme["line"]}" stroke-width="1.5"'
+    return rect(x + .75, y + .75, size - 1.5, size - 1.5, PAPER, radius, edge) + symbol(name, x + size / 2, y + size / 2, size * .74)
+
+
+def leaders(rows, x, y, width, size, step, theme):
+    """Rows set like a pay table: label, dots, value."""
+    out = ""
+    for i, (label, value) in enumerate(rows):
+        base = y + i * step
+        out += TEXT.draw(label, x, base, size, theme["muted"])
+        out += SEMI.draw(value, x + width, base, size, theme["text"], "end")
+        start, end = x + TEXT.width(label, size) + 10, x + width - SEMI.width(value, size) - 10
+        out += (f'<path d="M{end:.0f} {base - 2}H{start:.0f}" stroke="{theme["line"]}" stroke-width="3" '
+                f'stroke-linecap="round" stroke-dasharray="0 9"/>')
     return out
 
 
-def counter(x, y, label, value):
-    """A mechanical counter: one little window per digit."""
+def language_shares(repos):
+    sizes = {}
+    for repo in repos:
+        for edge in repo["languages"]["edges"]:
+            sizes[edge["node"]["name"]] = sizes.get(edge["node"]["name"], 0) + edge["size"]
+    total = sum(sizes.values())
+    top = sorted(sizes.items(), key=lambda item: -item[1])[:4]
+    return [(name, size / total) for name, size in top if size / total >= .01]
+
+
+def language_bar(shares, x, y, width, size, theme):
+    """One bar for all public code. The most used language leads in the accent."""
+    colors = [theme["accent"], LEMON, CHERRY, LEAF]
+    out, left, label_x = "", x, x
+    out += f'<clipPath id="bar">{rect(x, y, width, 12, "#000", 6)}</clipPath><g clip-path="url(#bar)">'
+    out += rect(x, y, width, 12, theme["empty"])
+    for (_, share), color in zip(shares, colors):
+        out += rect(round(left, 1), y, round(share * width, 1), 12, color)
+        left += share * width
+        out += f'<path d="M{left:.1f} {y}v12" stroke="{theme["page"]}" stroke-width="3"/>' if left < x + width - 3 else ""
+    out += "</g>"
+    for (name, share), color in zip(shares, colors):
+        text = f"{name} {share:.0%}"
+        out += f'<circle cx="{label_x + 6:.1f}" cy="{y + 36}" r="6" fill="{color}"/>'
+        out += TEXT.draw(text, label_x + 20, y + 42, size, theme["second"])
+        label_x += 20 + TEXT.width(text, size) + 24
+    return out
+
+
+def day_cells(days, x, y, cell, gap, columns, theme):
+    """The last 28 days, oldest first. Days with contributions show their symbol."""
     out = ""
-    for i, digit in enumerate(str(value).rjust(4)):
-        out += rect(x + i * 32, y, 29, 42, INK, 5)
-        out += BOLD.draw(digit.replace(" ", "0"), x + i * 32 + 14.5, y + 31, 29,
-                         PAPER if digit != " " else "#4B6067", "middle")
-    return out + TEXT.draw(label, x + 142, y + 28, 19, PAPER)
+    for i, (_, count) in enumerate(days[-28:]):
+        left, top = round(x + i % columns * (cell + gap), 1), y + i // columns * (cell + gap)
+        out += tile(symbol_for(count), left, top, cell, 6, theme) if count else rect(left, top, cell, cell, theme["empty"], 6)
+    return out
 
 
-def activity(days, total, phone):
-    streak = current_streak(days)
-    counters = [("in the last 12 months", total), ("day in a row" if len(streak) == 1 else "days in a row", len(streak))]
+def legend(x, y, size, theme):
+    out = ""
+    for _, name, label in PAYS:
+        out += tile(name, x, y - 20, 28, 6, theme) + TEXT.draw(label, x + 36, y, size, theme["second"])
+        x += 36 + TEXT.width(label, size) + 16
+    return out
+
+
+def stats(profile, days, total, since, repos, theme, phone):
+    streak = len(current_streak(days))
+    live = [("Public projects", str(len(repos))), ("Contributions in 12 months", f"{total:,}"),
+            ("Current streak", f"{streak} day" + ("" if streak == 1 else "s")), ("On GitHub since", since)]
+    tools, shares = list(profile["tools"].items()), language_shares(repos)
+    heading = lambda text, x, y: SLAB.draw(text, x, y, 24, theme["text"])
     if phone:
-        width, height = 400, 640
-        body = rect(0, 0, width, height, ENAMEL, 26) + SLAB.draw("Last four weeks", 26, 54, 29, PAPER)
-        body += grid(days, streak, 30, 88, 46, 54, 3)
-        pays_at = [(26 + i % 2 * 186, 400 + i // 2 * 54) for i in range(4)]
-        counters_at = [(26, 512), (26, 570)]
-    else:
-        width, height = 1000, 430
-        body = rect(0, 0, width, height, ENAMEL, 34) + SLAB.draw("Last four weeks", 40, 66, 36, PAPER)
-        body += grid(days, streak, 52, 106, 74, 66, 6)
-        pays_at = [(656, 122 + i * 50) for i in range(4)]
-        counters_at = [(656, 306), (656, 360)]
-    for (_, name, label), (x, y) in zip(PAYS, pays_at):
-        body += symbol(name, x + 20, y, 40) + TEXT.draw(label, x + 54, y + 7, 20, PAPER)
-    for (label, value), (x, y) in zip(counters, counters_at):
-        body += counter(x, y, label, value)
-    return svg(width, height, body, SHADE)
+        body = heading("Toolbox", 0, 28) + leaders(tools, 0, 66, 400, 17, 32, theme)
+        body += heading("On GitHub", 0, 220) + leaders(live, 0, 258, 400, 17, 32, theme)
+        body += heading("Last four weeks", 0, 412) + day_cells(days, 0, 432, 52, 6, 7, theme)
+        body += legend(0, 690, 17, theme)
+        height = 712
+        if shares:
+            body += heading("Public code", 0, 756) + language_bar(shares, 0, 776, 400, 17, theme)
+            height = 836
+        return svg(400, height, body)
+    body = heading("Toolbox", 0, 28) + leaders(tools, 0, 72, 470, 19, 36, theme)
+    body += heading("On GitHub", 530, 28) + leaders(live, 530, 72, 470, 19, 36, theme)
+    body += heading("Last four weeks", 0, 244)
+    legend_width = sum(36 + TEXT.width(label, 18) + 16 for _, _, label in PAYS) - 16
+    body += legend(1000 - legend_width, 242, 18, theme) + day_cells(days, 0, 264, 32, 104 / 27, 28, theme)
+    height = 304
+    if shares:
+        body += heading("Public code", 0, 360) + language_bar(shares, 0, 380, 1000, 18, theme)
+        height = 436
+    return svg(1000, height, body)
 
 
-# ---------- buttons and project cards ----------
+# ---------- buttons and project rows ----------
 
-def button(label):
-    body = rect(0, 5, 190, 51, "#B98A0B", 14) + rect(0, 0, 190, 50, LEMON, 14)
-    return svg(190, 68, body + BOLD.draw(label, 95, 33, 23, INK, "middle"))
+def button(label, index, phone):
+    """Four buttons share one line edge to edge, so each image carries its part of the gaps."""
+    slot, height, gap, size = (100, 56, 8, 16) if phone else (250, 68, 16, 22)
+    left, width, face = index * gap / 4, slot - gap * 3 / 4, height - 12
+    body = rect(left, 5, width, face, "#B98A0B", 12) + rect(left, 0, width, face, LEMON, 12)
+    return svg(slot, height, body + SEMI.draw(label, left + width / 2, face / 2 + size * .35, size, INK, "middle"))
 
 
-def project_card(project):
-    body = rect(0, 0, 490, 210, ENAMEL, 26) + rect(20, 22, 136, 166, CHROME, 16)
-    body += rect(27, 29, 122, 152, PAPER, 9) + symbol(project["symbol"], 88, 105, 86)
-    body += rect(27, 29, 122, 152, "url(#shade)", 9, 'opacity=".7"')
-    body += SLAB.draw(project["title"], 178, 56, min(27, 292 / SLAB.width(project["title"], 1)), PAPER)
+def projects_heading(theme, phone):
+    return svg(400 if phone else 1000, 36, SLAB.draw("Projects", 0, 28, 24, theme["text"]))
+
+
+def project_row(project, theme, phone):
     text = "".join(c for c in project["text"] if ord(c) in TEXT.cmap)  # a description may hold emoji
-    lines = TEXT.wrap(text, 18.5, 285)
-    if len(lines) > 4:
-        lines = [*lines[:3], lines[3] + "…"]
-    for i, line in enumerate(lines):
-        body += TEXT.draw(line, 178, 86 + i * 23.5, 18.5, PAPER)
-    return svg(490, 224, body + BOLD.draw(project["tech"], 178, 184, 17.5, LEMON), SHADE)
+    action, color = ("View code", theme["accent"]) if project["url"] else ("Private for now", theme["muted"])
+    width = 400 if phone else 1000
+    text_x, text_width, size, most = (76, 324, 17, 3) if phone else (96, 760, 19, 1)
+    lines = TEXT.wrap(text, size, text_width)
+    if len(lines) > most:
+        lines = [*lines[:most - 1], lines[most - 1].rstrip(",.") + "…"]
+    title = min(23, (324 if phone else 480) / SLAB.width(project["title"], 1))
+    body = rect(0, 0, width, 2, theme["line"])
+    if phone:
+        height = 100 + len(lines) * 24 + 26
+        body += tile(project["symbol"], 0, 22, 60, 10, theme) + SLAB.draw(project["title"], text_x, 42, title, theme["text"])
+        body += TEXT.draw(project["tech"], text_x, 68, 16, theme["muted"])
+        for i, line in enumerate(lines):
+            body += TEXT.draw(line, text_x, 96 + i * 24, size, theme["second"])
+        body += SEMI.draw(action, text_x, 100 + len(lines) * 24, 16, color)
+    else:
+        height = 112
+        body += tile(project["symbol"], 0, 20, 72, 12, theme) + SLAB.draw(project["title"], text_x, 50, title, theme["text"])
+        body += TEXT.draw(project["tech"], 1000, 50, 18, theme["muted"], "end")
+        for line in lines:
+            body += TEXT.draw(line, text_x, 80, size, theme["second"])
+        body += SEMI.draw(action, 1000, 80, 18, color, "end")
+    return svg(width, height, body)
 
 
 def collect_projects(pinned, repos):
@@ -336,51 +408,56 @@ def collect_projects(pinned, repos):
 
 # ---------- output ----------
 
-def linked(url, image):
-    return f'<a href="{escape(url)}">{image}</a>' if url else image
-
-
-def responsive(name, alt):
-    return (f'<picture><source media="(max-width: 600px)" srcset="assets/{name}-phone.svg">'
-            f'<img src="assets/{name}.svg" width="100%" alt="{escape(alt)}"></picture>')
+def picture(name, alt, themed=True, width="100%"):
+    """A picture never turns into a link to its own file, which GitHub does to a bare image."""
+    sources = "".join(
+        f'<source media="{media}" srcset="assets/{name}{suffix}.svg">' for media, suffix in
+        ([("(prefers-color-scheme: dark) and (max-width: 600px)", "-phone-dark"), ("(max-width: 600px)", "-phone-light"),
+          ("(prefers-color-scheme: dark)", "-dark")] if themed else [("(max-width: 600px)", "-phone")]))
+    return (f'<picture>{sources}<img src="assets/{name}{"-light" if themed else ""}.svg" '
+            f'width="{width}" alt="{escape(alt)}"></picture>')
 
 
 def main():
     profile = json.loads((ROOT / "profile.json").read_text())
-    days, total, repos = fetch(profile["login"])
-    projects = collect_projects(profile["projects"], [r for r in repos if r["name"] != profile["login"]])
+    days, total, since, repos = fetch(profile["login"])
+    projects = collect_projects(profile["projects"], repos)
 
-    for old in ASSETS.glob("project-*.svg"):
-        old.unlink()
-    files = {"hero": hero(profile), "hero-phone": hero_phone(profile),
-             "activity": activity(days, total, False), "activity-phone": activity(days, total, True)}
-    files |= {f"link-{label.lower()}": button(label) for label, _ in profile["links"]}
-    files |= {f"project-{p['repo']}": project_card(p) for p in projects}
+    files = {"hero": hero(profile), "hero-phone": hero_phone(profile)}
+    for i, (label, _) in enumerate(profile["links"]):
+        files[f"link-{label.lower()}"] = button(label, i, False)
+        files[f"link-{label.lower()}-phone"] = button(label, i, True)
+    for mode, theme in THEMES.items():
+        for size, phone in (("", False), ("-phone", True)):
+            files[f"stats{size}-{mode}"] = stats(profile, days, total, since, repos, theme, phone)
+            files[f"projects{size}-{mode}"] = projects_heading(theme, phone)
+            for p in projects:
+                files[f"project-{p['repo']}{size}-{mode}"] = project_row(p, theme, phone)
+    for old in ASSETS.glob("*.svg"):
+        if old.name != "icon.svg":
+            old.unlink()
     for name, content in files.items():
         (ASSETS / f"{name}.svg").write_text(content)
 
-    links = "\n".join(linked(url, f'<img src="assets/link-{label.lower()}.svg" width="160" alt="{label}">')
-                      for label, url in profile["links"])
-    cards = "\n".join(linked(p["url"], f'<img src="assets/project-{p["repo"]}.svg" width="410" alt="'
-                             + escape(f"{p['title']}: {p['text']} {p['tech']}") + '">') for p in projects)
-    about = " ".join([" ".join(profile["name"]) + ".", *profile["about"]])
-    summary = f"{total} contributions in the last 12 months, current streak in days: {len(current_streak(days))}"
+    links = "".join(f'<a href="{escape(url)}">{picture("link-" + label.lower(), f"{label} @{profile['login']}", False, "24.9%")}</a>'
+                    for label, url in profile["links"])
+    rows = []
+    for p in projects:
+        row = picture(f"project-{p['repo']}", f"{p['title']}: {p['text']}. {p['tech']}")
+        rows.append(f'<a href="{escape(p["url"])}">{row}</a>' if p["url"] else row)
+    tools = ". ".join(f"{label}: {value}" for label, value in profile["tools"].items())
+    summary = f"{tools}. {len(repos)} public projects, {total} contributions in the last 12 months"
     (ROOT / "README.md").write_text(f"""<!-- Generated by scripts/build.py. Edit profile.json instead. -->
-{responsive("hero", about)}
+{picture("hero", ". ".join([" ".join(profile["name"]), *profile["about"]]), False)}
 
-<p align="center">
-{links}
-</p>
+<p>{links}</p>
 
-{responsive("activity", summary)}
+{picture("stats", summary)}
 
-<p align="center">
-{cards}
-</p>
+{picture("projects", "Projects")}
+{chr(10).join(rows)}
 
-<p align="center">{escape(profile["tools"])}</p>
-
-<p align="center"><sub>A GitHub Action redraws this page twice a day.</sub></p>
+<sub>Redrawn twice a day by a GitHub Action</sub>
 """)
 
 

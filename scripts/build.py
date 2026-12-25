@@ -153,21 +153,45 @@ def symbol(name, cx, cy, size):
     return f'<g transform="translate({cx - size / 2:.1f} {cy - size / 2:.1f}) scale({size / 100:.3f})">{SYMBOLS[name]}</g>'
 
 
-SHADE = (f'<linearGradient id="shade" x2="0" y2="1"><stop offset="0" stop-color="{INK}" stop-opacity=".34"/>'
-         f'<stop offset=".28" stop-color="{INK}" stop-opacity="0"/><stop offset=".72" stop-color="{INK}" stop-opacity="0"/>'
-         f'<stop offset="1" stop-color="{INK}" stop-opacity=".34"/></linearGradient>')
-
-
 def svg(width, height, body, defs="", style=""):
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}">'
             f'<defs>{defs}</defs><style>{style}</style>{body}</svg>\n')
 
 
-# ---------- hero: three reels that spin once and stop on the initials ----------
+# ---------- hero: a machine lit from above, three reels that spin once and stop on the initials ----------
 
 STRIPS = [["bell", "cherry", "lemon", "seven", "plum"], ["seven", "lemon", "bell", "plum", "cherry"],
           ["cherry", "plum", "seven", "lemon", "bell"]]
-SPIN = 10  # symbols that pass before a reel stops
+SPIN = 13  # symbols that pass before a reel stops
+
+
+def gradient(name, *stops, across=False):
+    """Stops are (offset, color, opacity). Runs top to bottom, or left to right when across."""
+    return (f'<linearGradient id="{name}" x2="{int(across)}" y2="{int(not across)}">' + "".join(
+        f'<stop offset="{at}" stop-color="{color}" stop-opacity="{alpha}"/>' for at, color, alpha in stops) + "</linearGradient>")
+
+
+def ball(name, light, base, dark):
+    return (f'<radialGradient id="{name}" cx=".36" cy=".28" r=".8"><stop offset="0" stop-color="{light}"/>'
+            f'<stop offset=".42" stop-color="{base}"/><stop offset="1" stop-color="{dark}"/></radialGradient>')
+
+
+ROUND = {CHERRY: "cherry", LEMON: "lemon", LEAF: "leaf", PLUM: "plum"}  # flat color to its lit version
+METAL = [(0, "#FFFFFF", 1), (.2, "#C9D2D4", 1), (.46, "#F1F5F5", 1), (.52, "#7C898D", 1), (.78, "#C3CDCF", 1), (1, "#76848A", 1)]
+HERO_DEFS = "".join([
+    gradient("enamel", (0, "#2A8A95", 1), (.12, "#15707B", 1), (.55, ENAMEL, 1), (1, "#0A464E", 1)),
+    gradient("belly", (0, "#0C4F58", 1), (1, "#07353C", 1)),
+    gradient("metal", *METAL), gradient("edge", (0, "#A9B6BA", 1), (.5, "#7F8D92", 1), (1, "#57656B", 1)), gradient("rod", *METAL, across=True),
+    gradient("top", (0, "#FFFFFF", 1), (1, "#C4CED0", 1)), gradient("bottom", (0, "#8E9BA0", 1), (1, "#5D6B71", 1)),
+    gradient("left", (0, "#E9EEEE", 1), (1, "#A9B5B8", 1), across=True), gradient("right", (0, "#A3AFB3", 1), (1, "#DDE4E5", 1), across=True),
+    gradient("drum", (0, "#0A1215", .8), (.07, "#0A1215", .42), (.18, "#0A1215", .13), (.32, "#0A1215", 0),
+             (.68, "#0A1215", 0), (.82, "#0A1215", .14), (.93, "#0A1215", .44), (1, "#0A1215", .82)),
+    gradient("rim", (0, "#0A1215", .42), (.05, "#0A1215", 0), (.95, "#0A1215", 0), (1, "#0A1215", .42), across=True),
+    gradient("glass", (0, "#FFFFFF", .2), (.5, "#FFFFFF", .05), (1, "#FFFFFF", .02)),
+    gradient("drop", (0, "#04181B", .5), (1, "#04181B", 0)),
+    ball("cherry", "#FF8A84", CHERRY, "#7E0F1D"), ball("lemon", "#FFF0A6", LEMON, "#B97F06"),
+    ball("leaf", "#7FD3A0", LEAF, "#14512F"), ball("plum", "#B585D8", PLUM, "#381850"),
+])
 
 HERO_STYLE = f"""
 .reel {{ animation: spin cubic-bezier(.2,.65,.25,1.02) .55s backwards }}
@@ -181,26 +205,54 @@ HERO_STYLE = f"""
 @media (prefers-reduced-motion: reduce) {{ * {{ animation: none !important }} }}"""
 
 
+def lit(name, cx, cy, size, squash=1):
+    """A symbol with volume. Squash flattens it where the drum curves away."""
+    drawing = SYMBOLS[name].replace('stroke-width="4"', 'stroke-width="3"')
+    for color, id in ROUND.items():
+        drawing = drawing.replace(f'fill="{color}"', f'fill="url(#{id})"')
+    return (f'<g transform="translate({cx - size / 2:.1f} {cy - size * squash / 2:.1f}) '
+            f'scale({size / 100:.3f} {size * squash / 100:.3f})">{drawing}</g>')
+
+
+def bezel(x, y, w, h, side, radius, name):
+    """A mitred metal frame around the opening x, y, w, h: each side catches the light differently."""
+    X, Y, R, B = x - side, y - side, x + w + side, y + h + side
+    faces = [("top", f"M{X} {Y}H{R}L{x + w} {y}H{x}Z"), ("right", f"M{R} {Y}V{B}L{x + w} {y + h}V{y}Z"),
+             ("bottom", f"M{R} {B}H{X}L{x} {y + h}H{x + w}Z"), ("left", f"M{X} {B}V{Y}L{x} {y}V{y + h}Z")]
+    return (f'<clipPath id="{name}">{rect(X, Y, w + side * 2, h + side * 2, "#000", radius)}</clipPath>'
+            + rect(X - 3, Y + 2, w + side * 2 + 6, h + side * 2 + 6, "#04181B", radius + 3, 'opacity=".38"')
+            + f'<g clip-path="url(#{name})">' + "".join(f'<path d="{d}" fill="url(#{face})"/>' for face, d in faces) + "</g>"
+            + rect(X + 1, Y + 1, w + side * 2 - 2, h + side * 2 - 2, "none", radius - 1, 'stroke="#fff" stroke-opacity=".55" stroke-width="1.5"')
+            + rect(x, y, w, h, "#0A1215"))
+
+
 def window(x, y, reel_w, height, letters):
-    """The chrome-framed reels. Returns (defs, body)."""
-    gap, cell = 8, height * .62
+    """The framed reels behind glass. Returns (defs, body)."""
+    gap, cell = 8, height * .5
     total = reel_w * 3 + gap * 2
     middle = y + height / 2
-    size = min(cell * 1.04, reel_w * .84 / max(SLAB.width(letter, 1) for letter in letters))
-    defs, body = SHADE, rect(x - 16, y - 16, total + 32, height + 32, CHROME, 22)
-    body += rect(x - 6, y - 6, total + 12, height + 12, INK, 12)
+    size = reel_w * .84 / max(SLAB.width(letter, 1) for letter in letters)
+    defs, body = "", bezel(x - 6, y - 6, total + 12, height + 12, 14, 22, "frame")
     for i, letter in enumerate(letters):
         left = x + i * (reel_w + gap)
         center = left + reel_w / 2
-        defs += f'<clipPath id="r{i}">{rect(left, y, reel_w, height, "#000", 6)}</clipPath>'
+        defs += f'<clipPath id="r{i}">{rect(left, y, reel_w, height, "#000", 4)}</clipPath>'
         strip = SLAB.draw(letter, center, middle + size * .355, size, INK, "middle")
         for step in [-1, *range(1, SPIN + 2)]:
-            strip += symbol(STRIPS[i][step % 5], center, middle + step * cell, cell * .72)
+            resting = abs(step) == 1
+            strip += lit(STRIPS[i][step % 5], center, middle + step * cell * (.92 if resting else 1), cell * .74, .8 if resting else 1)
         body += (f'<g clip-path="url(#r{i})">{rect(left, y, reel_w, height, PAPER)}'
                  f'<g class="reel" style="--from:{-SPIN * cell:.0f}px;animation-duration:{1.7 + i * .6:.1f}s">{strip}</g>'
-                 f'{rect(left, y, reel_w, height, "url(#shade)")}</g>')
-    for edge, way in ((x - 16, 1), (x + total + 16, -1)):
-        body += f'<path class="mark" d="M{edge} {middle - 15}l{24 * way} 15l{-24 * way} 15z" fill="{CHERRY}"/>'
+                 f'{rect(left, y, reel_w, height, "url(#drum)")}{rect(left, y, reel_w, height, "url(#rim)")}</g>')
+    slant = height * .42
+    defs += f'<clipPath id="pane">{rect(x - 6, y - 6, total + 12, height + 12, "#000", 8)}</clipPath>'
+    body += (f'<g clip-path="url(#pane)">{rect(x - 6, y - 6, total + 12, 16, "url(#drop)")}'
+             f'<path d="M{x + total * .5:.0f} {y - 6}h{total * .2:.0f}l{-slant:.0f} {height + 12}h{-total * .2:.0f}z'
+             f'M{x + total * .74:.0f} {y - 6}h{total * .05:.0f}l{-slant:.0f} {height + 12}h{-total * .05:.0f}z" fill="url(#glass)"/></g>')
+    for edge, way in ((x - 18, 1), (x + total + 18, -1)):
+        d = f"M{edge} {middle - 15}l{25 * way} 15l{-25 * way} 15z"
+        body += f'<path d="{d}" transform="translate(0 3)" fill="#0A1215" opacity=".45"/>'
+        body += f'<path class="mark" d="{d}" fill="{CHERRY}" stroke="#7E0F1D" stroke-width="1.5" stroke-linejoin="round"/>'
     return defs, body
 
 
@@ -214,33 +266,52 @@ def paragraph(lines, x, y, size, width, fill, leading=1.35, font=TEXT):
     return out
 
 
-def cabinet(width, height, radius):
-    """Enamel body with one pressed line that follows its edge."""
-    return rect(0, 0, width, height, ENAMEL, radius) + rect(
-        10, 10, width - 20, height - 20, "none", radius - 10, f'stroke="{ENAMEL_LIGHT}" stroke-width="2"')
+def cabinet(width, height, radius, belt):
+    """Enamel body in a metal edge. Below the belt it steps back and holds the coin tray."""
+    inner = rect(5, 5, width - 10, height - 10, "{}", radius - 5)
+    return (rect(0, 0, width, height, "url(#edge)", radius) + inner.format("url(#enamel)")
+            + f'<clipPath id="below">{rect(0, belt, width, height - belt, "#000")}</clipPath>'
+            + f'<g clip-path="url(#below)">{inner.format("url(#belly)")}</g>'
+            + rect(5, belt + 10, width - 10, 14, "url(#drop)") + rect(5, belt, width - 10, 10, "url(#metal)"))
+
+
+def tray(x, y, w, h):
+    """The payout tray with a few coins behind its lip."""
+    out = bezel(x, y, w, h, 7, 16, "tray") + rect(x, y, w, h * .6, "url(#drop)", 8)
+    out += f'<clipPath id="well">{rect(x, y, w, h, "#000", 8)}</clipPath><g clip-path="url(#well)">'
+    for at, up in [(-104, 0), (-52, 1), (2, 0), (56, 1), (108, -2), (-70, 9), (-20, 10), (36, 9), (-38, 19)]:
+        cx, cy = x + w / 2 + at, y + h - 7 - up
+        out += (f'<ellipse cx="{cx}" cy="{cy + 5}" rx="30" ry="9" fill="#8A5C04"/>'
+                f'<ellipse cx="{cx}" cy="{cy}" rx="30" ry="9" fill="url(#lemon)" stroke="#9A6A08" stroke-width="1"/>'
+                f'<ellipse cx="{cx}" cy="{cy}" rx="22" ry="5.6" fill="none" stroke="#9A6A08" stroke-opacity=".7" stroke-width="1.5"/>')
+    return out + "</g>"
+
+
+def nameplate(profile, x, y, size, step):
+    """The name in raised letters: a shadow below, then the face."""
+    return "".join(SLAB.draw(part, x, y + i * step + drop, size, fill)
+                   for drop, fill in ((3, "#07353C"), (0, PAPER)) for i, part in enumerate(profile["name"]))
 
 
 def hero(profile):
-    defs, reels = window(56, 56, 146, 288, profile["reels"])
-    body = cabinet(930, 400, 34) + reels
-    for i, part in enumerate(profile["name"]):
-        body += SLAB.draw(part, 556, 118 + i * 56, 52, PAPER)
-    body += paragraph(profile["about"], 556, 232, 23, 340, PAPER)
+    defs, reels = window(56, 52, 146, 288, profile["reels"])
+    body = cabinet(930, 470, 34, 378) + reels + tray(113, 408, 340, 38)
+    body += nameplate(profile, 556, 114, 52, 56) + paragraph(profile["about"], 556, 228, 23, 340, PAPER)
+    for y in (412, 426, 440):  # pressed vents
+        body += rect(556, y, 334, 6, "#04252A", 3) + rect(556, y + 5, 334, 1.5, ENAMEL_LIGHT, 0, 'opacity=".6"')
     # lever
-    body += rect(930, 176, 22, 84, CHROME, 5) + rect(944, 196, 22, 44, INK, 8)
-    body += (f'<g transform="translate(955 218)">{rect(-6, -128, 12, 128, CHROME, 6, 'class="arm"')}'
-             f'<g class="ball"><circle cy="-134" r="25" fill="{CHERRY}"/><path d="M-13 -137a14 14 0 0 1 10-12" fill="none" stroke="#fff" '
-             f'stroke-width="5" stroke-linecap="round"/></g></g>')
-    return svg(1000, 400, body, defs, HERO_STYLE)
+    body += rect(930, 172, 20, 92, "url(#metal)", 4) + rect(940, 184, 30, 68, "url(#metal)", 9) + rect(947, 192, 16, 52, "#0A1215", 8)
+    body += (f'<g transform="translate(955 218)">{rect(-6, -128, 12, 128, "url(#rod)", 6, 'class="arm"')}'
+             f'<g class="ball"><circle cy="-134" r="25" fill="url(#cherry)"/>'
+             f'<ellipse cx="-9" cy="-146" rx="7" ry="4.5" transform="rotate(-32 -9 -146)" fill="#fff" opacity=".85"/></g></g>')
+    return svg(1000, 470, body, HERO_DEFS + defs, HERO_STYLE)
 
 
 def hero_phone(profile):
     defs, reels = window(40, 40, 101, 196, profile["reels"])
-    body = cabinet(400, 500, 26) + reels
-    for i, part in enumerate(profile["name"]):
-        body += SLAB.draw(part, 26, 308 + i * 44, 41, PAPER)
-    body += paragraph(profile["about"], 26, 394, 19, 350, PAPER, 1.3)
-    return svg(400, 500, body, defs, HERO_STYLE)
+    body = cabinet(400, 580, 26, 492) + reels + tray(60, 520, 280, 36)
+    body += nameplate(profile, 26, 308, 41, 44) + paragraph(profile["about"], 26, 392, 19, 350, PAPER, 1.3)
+    return svg(400, 580, body, HERO_DEFS + defs, HERO_STYLE)
 
 
 # ---------- everything under the machine: quiet, in GitHub's light or dark theme ----------

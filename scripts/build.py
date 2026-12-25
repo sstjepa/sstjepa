@@ -16,7 +16,7 @@ from fontTools.ttLib import TTFont
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 
-ENAMEL, CHROME = "#0F5E68", "#D3DCDD"
+ENAMEL = "#0F5E68"
 PAPER, INK = "#FBFCF7", "#14262B"
 ENAMEL_LIGHT = "#2C7F89"
 CHERRY, LEMON, LEAF, PLUM = "#D62839", "#F6C62F", "#2F8F5B", "#6C3A8E"
@@ -105,12 +105,6 @@ def rect(x, y, w, h, fill, r=0, extra=""):
     return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{fill}" {extra}/>'
 
 
-def hexagon(cx, cy, r, fill):
-    points = " ".join(f"{cx + r * a:.1f},{cy + r * b:.1f}" for a, b in
-                      [(0, -1), (.866, -.5), (.866, .5), (0, 1), (-.866, .5), (-.866, -.5)])
-    return f'<polygon points="{points}" fill="{fill}"/>'
-
-
 OUTLINE = f'stroke="{INK}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"'
 
 # Every symbol is drawn in a 100 x 100 box.
@@ -132,25 +126,7 @@ SYMBOLS = {
             f'<path d="M28 58a22 22 0 0 1 14-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>',
     "seven": SLAB.draw("7", 50, 86, 104, CHERRY, "middle",
                        f'stroke="{INK}" stroke-width="80" stroke-linejoin="round" paint-order="stroke"'),
-    "pin": f'<g {OUTLINE}><path d="M6 58L34 48L66 58L94 48V84L66 94L34 84L6 94Z" fill="{LEAF}"/>'
-           f'<path d="M34 48V84M66 58V94" fill="none"/>'
-           f'<path d="M50 74C34 54 26 44 26 32A24 24 0 0 1 74 32C74 44 66 54 50 74Z" fill="{CHERRY}"/>'
-           f'<circle cx="50" cy="32" r="9" fill="{PAPER}"/></g>',
-    "picture": f'<g {OUTLINE}><rect x="6" y="14" width="88" height="72" rx="6" fill="{LEMON}"/>'
-               f'<rect x="17" y="25" width="66" height="50" fill="{PAPER}"/>'
-               f'<path d="M17 75L38 46L52 62L62 52L83 75Z" fill="{LEAF}"/><circle cx="66" cy="39" r="7" fill="{CHERRY}"/></g>',
-    "hexes": f'<g {OUTLINE}>' + "".join(
-        hexagon(50 + dx * 27.7, 50 + dy * 24, 16, fill) for dx, dy, fill in
-        [(0, 0, CHERRY), (1, 0, PAPER), (-1, 0, CHERRY), (.5, -1, LEAF), (-.5, -1, PAPER), (.5, 1, CHERRY), (-.5, 1, LEAF)]) + "</g>",
-    "lock": f'<g {OUTLINE}><path d="M28 48V34A22 22 0 0 1 72 34V48" fill="none" stroke-width="13"/>'
-            f'<path d="M28 48V34A22 22 0 0 1 72 34V48" fill="none" stroke="{CHROME}" stroke-width="6"/>'
-            f'<rect x="16" y="44" width="68" height="48" rx="8" fill="{LEMON}"/>'
-            f'<path d="M50 63V76" fill="none" stroke-width="9"/></g>',
 }
-
-
-def symbol(name, cx, cy, size):
-    return f'<g transform="translate({cx - size / 2:.1f} {cy - size / 2:.1f}) scale({size / 100:.3f})">{SYMBOLS[name]}</g>'
 
 
 def svg(width, height, body, defs="", style=""):
@@ -278,15 +254,20 @@ def cabinet(width, height, radius, belt):
             + rect(5, belt + 10, width - 10, 14, "url(#drop)") + rect(5, belt, width - 10, 10, "url(#metal)"))
 
 
+def coin(cx, cy, r, thick):
+    """A gold coin seen from slightly above."""
+    return (f'<ellipse cx="{cx}" cy="{cy + thick}" rx="{r:.1f}" ry="{r * .3:.1f}" fill="#8A5C04"/>'
+            f'<ellipse cx="{cx}" cy="{cy}" rx="{r:.1f}" ry="{r * .3:.1f}" fill="url(#lemon)" stroke="#9A6A08" stroke-width="1"/>'
+            f'<ellipse cx="{cx}" cy="{cy}" rx="{r * .73:.1f}" ry="{r * .19:.1f}" fill="none" stroke="#9A6A08" stroke-opacity=".7" stroke-width="{r / 20:.1f}"/>')
+
+
 def tray(x, y, w, h):
     """The payout tray. It is empty until the reels stop, then the coins drop in one by one."""
     out = bezel(x, y, w, h, 7, 16, "tray") + rect(x, y, w, h * .6, "url(#drop)", 8)
     out += f'<clipPath id="well">{rect(x, y, w, h, "#000", 8)}</clipPath><g clip-path="url(#well)">'
     for i, (at, up) in enumerate([(-104, 0), (-52, 1), (2, 0), (56, 1), (108, -2), (-70, 9), (-20, 10), (36, 9), (-38, 19)]):
         cx, cy = x + w / 2 + at, y + h - 7 - up
-        out += (f'<g class="coin" style="animation-delay:{3.5 + i * .11:.2f}s"><ellipse cx="{cx}" cy="{cy + 5}" rx="30" ry="9" fill="#8A5C04"/>'
-                f'<ellipse cx="{cx}" cy="{cy}" rx="30" ry="9" fill="url(#lemon)" stroke="#9A6A08" stroke-width="1"/>'
-                f'<ellipse cx="{cx}" cy="{cy}" rx="22" ry="5.6" fill="none" stroke="#9A6A08" stroke-opacity=".7" stroke-width="1.5"/></g>')
+        out += f'<g class="coin" style="animation-delay:{3.5 + i * .11:.2f}s">{coin(cx, cy, 30, 5)}</g>'
     return out + "</g>"
 
 
@@ -320,20 +301,32 @@ def hero_phone(profile):
 # ---------- everything under the machine: quiet, in GitHub's light or dark theme ----------
 
 THEMES = {
-    "light": {"text": INK, "second": "#43545A", "muted": "#5F7076", "line": "#D5DDDC", "empty": "#EAEFED", "accent": ENAMEL, "page": "#FFFFFF"},
-    "dark": {"text": "#EDF2F1", "second": "#B4C1C3", "muted": "#8D9DA1", "line": "#2B363A", "empty": "#1B2428", "accent": "#62BAC4", "page": "#0D1117"},
+    "light": {"text": INK, "second": "#43545A", "muted": "#5F7076", "line": "#D5DDDC", "empty": "#E3E9E7", "accent": ENAMEL, "page": "#FFFFFF"},
+    "dark": {"text": "#EDF2F1", "second": "#B4C1C3", "muted": "#8D9DA1", "line": "#2B363A", "empty": "#1F292D", "accent": "#62BAC4", "page": "#0D1117"},
 }
-PAYS = [(1, "cherry", "1"), (2, "lemon", "2 or 3"), (4, "bell", "4 to 6"), (7, "seven", "7 or more")]
 
 
-def symbol_for(count):
-    return [name for least, name, _ in PAYS if count >= least][-1]
-
-
-def tile(name, x, y, size, radius, theme):
-    """A symbol on a piece of reel paper."""
-    edge = f'stroke="{theme["line"]}" stroke-width="1.5"'
-    return rect(x + .75, y + .75, size - 1.5, size - 1.5, PAPER, radius, edge) + symbol(name, x + size / 2, y + size / 2, size * .74)
+def toolbox(tools, theme, phone):
+    """Every tool as its logo on a piece of reel paper. Groups wrap to the next row when they do not fit."""
+    width, pitch, size, between, text = (400, 80, 60, 12, 15) if phone else (1000, 70, 58, 30, 15)
+    body, x, y = SLAB.draw("Toolbox", 0, 28, 24, theme["text"]), 0, 48
+    for group, names in tools.items():
+        names = names.split(", ")
+        if x and x + len(names) * pitch - (pitch - size) > width:
+            x, y = 0, y + 148
+        body += TEXT.draw(group, x, y + 20, 17, theme["muted"])
+        for name in names:
+            logo = LOGOS.get(name)
+            body += rect(x + .75, y + 34.75, size - 1.5, size - 1.5, PAPER, 10, f'stroke="{theme["line"]}" stroke-width="1.5"')
+            if logo:
+                body += f'<path transform="translate({x + size / 2 - 16.8:.1f} {y + 34 + size / 2 - 16.8:.1f}) scale(1.4)" d="{logo["path"]}" fill="{logo["color"]}"/>'
+            else:
+                body += SLAB.draw(name[:1], x + size / 2, y + 34 + size / 2 + 11, 30, LEAF, "middle")
+            for i, line in enumerate(TEXT.wrap(name, text, pitch - 2)):
+                body += TEXT.draw(line, x + size / 2, y + 34 + size + 20 + i * 17, text, theme["second"], "middle")
+            x += pitch
+        x += between
+    return svg(width, y + 134, body)
 
 
 def leaders(rows, x, y, width, size, step, theme):
@@ -355,13 +348,13 @@ def language_shares(repos):
         for edge in repo["languages"]["edges"]:
             sizes[edge["node"]["name"]] = sizes.get(edge["node"]["name"], 0) + edge["size"]
     total = sum(sizes.values())
-    top = sorted(sizes.items(), key=lambda item: -item[1])[:4]
+    top = sorted(sizes.items(), key=lambda item: -item[1])[:3]
     return [(name, size / total) for name, size in top if size / total >= .01]
 
 
 def language_bar(shares, x, y, width, size, theme):
     """One bar for all public code. The most used language leads in the accent."""
-    colors = [theme["accent"], LEMON, CHERRY, LEAF]
+    colors = [theme["accent"], LEMON, CHERRY]
     out, left, label_x = "", x, x
     out += f'<clipPath id="bar">{rect(x, y, width, 12, "#000", 6)}</clipPath><g clip-path="url(#bar)">'
     out += rect(x, y, width, 12, theme["empty"])
@@ -378,60 +371,49 @@ def language_bar(shares, x, y, width, size, theme):
     return out
 
 
-def day_cells(days, x, y, cell, gap, columns, theme):
-    """The last 28 days, oldest first. Days with contributions show their symbol."""
-    out = ""
-    for i, (_, count) in enumerate(days[-28:]):
-        left, top = round(x + i % columns * (cell + gap), 1), y + i // columns * (cell + gap)
-        out += tile(symbol_for(count), left, top, cell, 6, theme) if count else rect(left, top, cell, cell, theme["empty"], 6)
-    return out
+def monthly(days):
+    """Contributions in each of the last 12 calendar months, oldest first."""
+    sums = {}
+    for day, count in days:
+        sums[day.year, day.month] = sums.get((day.year, day.month), 0) + count
+    return [(date(year, month, 1).strftime("%b"), count) for (year, month), count in sorted(sums.items())[-12:]]
 
 
-def legend(x, y, size, theme):
-    out = ""
-    for _, name, label in PAYS:
-        out += tile(name, x, y - 20, 28, 6, theme) + TEXT.draw(label, x + 36, y, size, theme["second"])
-        x += 36 + TEXT.width(label, size) + 16
-    return out
+def coin_chart(days, x, y, width, tall, size, theme):
+    """A stack of coins for every month. When a stack would get too tall, a coin is worth more."""
+    months = monthly(days)
+    worth = max(1, -(-max(count for _, count in months) // 14))
+    step, base, thick = width / len(months), y + tall, (tall - 72) / 14
+    body = SLAB.draw("Coins by month", x, y + 28, 24, theme["text"])
+    body += TEXT.draw(f"1 coin is {worth} contribution" + ("" if worth == 1 else "s"), x + width, y + 27, size, theme["muted"], "end")
+    for i, (name, count) in enumerate(months):
+        cx = round(x + step * (i + .5), 1)
+        stack = -(-count // worth)
+        body += f'<ellipse cx="{cx}" cy="{base + 2}" rx="{step * .43:.1f}" ry="6" fill="{theme["empty"]}"/>'
+        for level in range(stack):
+            body += coin(cx, round(base - thick * (level + .5), 1), step * .39, round(thick * .65, 1))
+        if count:
+            body += SEMI.draw(str(count), cx, base - 14 - stack * thick, size, theme["text"], "middle")
+        body += TEXT.draw(name, cx, base + 30, 15, theme["muted"], "middle")
+    return body
 
 
-def stats(profile, days, total, since, repos, theme, phone):
+def stats(days, total, since, repos, theme, phone):
     streak = len(current_streak(days))
     live = [("Public projects", str(len(repos))), ("Contributions in 12 months", f"{total:,}"),
             ("Current streak", f"{streak} day" + ("" if streak == 1 else "s")), ("On GitHub since", since)]
-    tools, shares = list(profile["tools"].items()), language_shares(repos)
-    heading = lambda text, x, y: SLAB.draw(text, x, y, 24, theme["text"])
-    if phone:
-        body = heading("Toolbox", 0, 28) + leaders(tools, 0, 66, 400, 17, 32, theme)
-        body += heading("On GitHub", 0, 220) + leaders(live, 0, 258, 400, 17, 32, theme)
-        body += heading("Last four weeks", 0, 412) + day_cells(days, 0, 432, 52, 6, 7, theme)
-        body += legend(0, 690, 17, theme)
-        height = 712
-        if shares:
-            body += heading("Public code", 0, 756) + language_bar(shares, 0, 776, 400, 17, theme)
-            height = 836
-        return svg(400, height, body)
-    body = heading("Toolbox", 0, 28) + leaders(tools, 0, 72, 470, 19, 36, theme)
-    body += heading("On GitHub", 530, 28) + leaders(live, 530, 72, 470, 19, 36, theme)
-    body += heading("Last four weeks", 0, 244)
-    legend_width = sum(36 + TEXT.width(label, 18) + 16 for _, _, label in PAYS) - 16
-    body += legend(1000 - legend_width, 242, 18, theme) + day_cells(days, 0, 264, 32, 104 / 27, 28, theme)
-    height = 304
+    shares = language_shares(repos)
+    width, size, step = (400, 17, 32) if phone else (440, 19, 36)
+    body = SLAB.draw("On GitHub", 0, 28, 24, theme["text"]) + leaders(live, 0, 72, width, size, step, theme)
     if shares:
-        body += heading("Public code", 0, 360) + language_bar(shares, 0, 380, 1000, 18, theme)
-        height = 436
-    return svg(1000, height, body)
+        body += language_bar(shares, 0, 72 + step * 3 + 20, width, size - 1, theme)
+    body += coin_chart(days, 0, 262, 400, 176, 16, theme) if phone else coin_chart(days, 500, 0, 500, 212, 18, theme)
+    return svg(400 if phone else 1000, 476 if phone else 252, body, ball("lemon", "#FFF0A6", LEMON, "#B97F06"))
 
 
-# ---------- buttons and project rows ----------
+# ---------- buttons ----------
 
-# Network marks in a 24 x 24 box, from simple-icons 13 (CC0). A link without a mark shows only its text.
-MARKS = {
-    "LinkedIn": "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z",
-    "YouTube": "M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z",
-    "Instagram": "M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077",
-    "X": "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z",
-}
+LOGOS = json.loads((ROOT / "scripts/logos.json").read_text())  # from simple-icons (CC0), in a 24 x 24 box
 
 
 def button(label, handle, index, phone):
@@ -443,49 +425,119 @@ def button(label, handle, index, phone):
     body = rect(left - side, 0, width + side * 2, height, "url(#edge)", 14) + rect(left - side + 2, 2, width + side * 2 - 4, height - 4, "url(#enamel)", 12)
     body += rect(left, top, width, tall, "#0A1215", 7)
     body += rect(left + 1.5, top + 1.5, width - 3, tall - 3, "#A3ABA3", 6) + rect(left + 1.5, top + 1.5, width - 3, tall - 7, "url(#cap)", 6)
-    mark = MARKS.get(label)
+    logo = LOGOS.get(label)
     if phone:
         middle = left + width / 2
-        if mark:
-            body += f'<path transform="translate({middle - 12:.1f} {top + 13})" d="{mark}" fill="{INK}"/>'
+        if logo:
+            body += f'<path transform="translate({middle - 12:.1f} {top + 13})" d="{logo["path"]}" fill="{INK}"/>'
         body += SEMI.draw(label, middle, top + 56, 15, INK, "middle") + TEXT.draw(handle, middle, top + 74, 14.5, "#43545A", "middle")
     else:
-        text_x = left + (66 if mark else 20)
-        if mark:
-            body += f'<path transform="translate({left + 19:.1f} {top + tall / 2 - 17:.1f}) scale(1.3)" d="{mark}" fill="{INK}"/>'
+        text_x = left + (66 if logo else 20)
+        if logo:
+            body += f'<path transform="translate({left + 19:.1f} {top + tall / 2 - 17:.1f}) scale(1.3)" d="{logo["path"]}" fill="{INK}"/>'
         body += SLAB.draw(label, text_x, top + 30, 20, INK) + TEXT.draw(handle, text_x, top + 52, 19, "#43545A")
     return svg(slot, height, body, HERO_DEFS + gradient("cap", (0, "#FFFFFF", 1), (.5, PAPER, 1), (1, "#E3E7DF", 1)))
 
 
-def projects_heading(theme, phone):
-    return svg(400 if phone else 1000, 36, SLAB.draw("Projects", 0, 28, 24, theme["text"]))
+# ---------- project cards: each picture shows what the project does, in a 480 x 180 box ----------
+
+def map_art():
+    """City Slagalica: a quiz unlocks when you come within its circle."""
+    street = "M-10 52L500 20M-10 150L500 118M70-10L104 190M190-10L214 190M330-10L352 190M430-10L446 190"
+    def pin(x, y, size, fill):
+        return (f'<ellipse cx="{x}" cy="{y}" rx="{size * .3:.0f}" ry="{size * .1:.0f}" fill="{INK}" opacity=".25"/>'
+                f'<g transform="translate({x} {y}) scale({size / 60:.2f})"><path d="M0 0C-16-22-24-31-24-43A24 24 0 0 1 24-43C24-31 16-22 0 0Z" fill="{fill}"/>'
+                f'<circle cy="-43" r="9" fill="{PAPER}"/></g>')
+    return (rect(0, 0, 480, 180, "#E4E8DA") + rect(112, 52, 76, 78, "#A9CFA4", 6) + rect(362, 34, 62, 76, "#A9CFA4", 6)
+            + '<path d="M-10 108C80 70 130 160 250 150S400 150 500 60" fill="none" stroke="#8CC3CB" stroke-width="24"/>'
+            + f'<path d="{street}" stroke="#C9D0C2" stroke-width="15"/><path d="{street}" stroke="#fff" stroke-width="11"/>'
+            + f'<circle cx="262" cy="112" r="58" fill="{ENAMEL}" fill-opacity=".16" stroke="{ENAMEL}" stroke-width="2.5" stroke-dasharray="7 6"/>'
+            + pin(122, 70, 30, "#7C898D") + pin(392, 146, 30, "#7C898D") + pin(262, 112, 74, "url(#cherry)")
+            + f'<circle cx="226" cy="132" r="11" fill="#fff"/><circle cx="226" cy="132" r="7.5" fill="{ENAMEL}"/>')
 
 
-def project_row(project, theme, phone):
-    text = "".join(c for c in project["text"] if ord(c) in TEXT.cmap)  # a description may hold emoji
+def photo_art():
+    """MMS: the same picture before and after the Invert filter."""
+    def scene(sky, sun, back, front, ground):
+        return (rect(0, 0, 480, 180, sky) + f'<circle cx="240" cy="58" r="30" fill="{sun}"/><path d="M-10 180L90 62L160 128L250 74L350 150L420 96L500 170V190H-10Z" fill="{back}"/>'
+                f'<path d="M-10 190V150L70 116L170 164L300 112L400 158L500 128V190Z" fill="{front}"/><path d="M-10 166Q240 142 500 170V190H-10Z" fill="{ground}"/>')
+    colors = ["#9FD3DA", LEMON, "#5A8F99", LEAF, "#1F6B43"]
+    inverted = ["#" + "".join(f"{255 - int(c[i:i + 2], 16):02X}" for i in (1, 3, 5)) for c in colors]
+    return (scene(*colors) + f'<clipPath id="after">{rect(240, 0, 240, 180, "#000")}</clipPath><g clip-path="url(#after)">{scene(*inverted)}</g>'
+            + f'{rect(238, 0, 4, 180, PAPER)}<circle cx="240" cy="116" r="17" fill="{PAPER}"/>'
+            + f'<path d="M234 109l-7 7 7 7M246 109l7 7-7 7" fill="none" stroke="{INK}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
+
+
+def atoll_art():
+    """Atoll: green has joined two islands with a chain of stones."""
+    green = {(-4, 2), (-3, 1), (-2, 1), (-1, 0), (0, 0), (1, -1), (2, -1), (3, -2), (4, -2)}
+    red = {(-2, 0), (-1, 1), (0, -1), (1, 0), (2, -2), (0, 1), (-3, 2), (3, -1)}
+    out = rect(0, 0, 480, 180, "url(#enamel)")
+    for q in range(-7, 8):
+        for r in range(-8, 9):
+            x, y = 240 + q * 36, 90 + 41.6 * (r + q / 2)
+            if not -30 < y < 210:
+                continue
+            island = (LEAF if (q, r) in {(-5, 2), (-5, 3), (5, -2), (5, -3)} else CHERRY if (q, r) in {(-5, 1), (-5, 4), (5, -4), (5, -1)}
+                      else ENAMEL_LIGHT if abs(q) > 5 else PAPER)
+            points = " ".join(f"{x + 22 * a:.1f},{y + 22 * b:.1f}" for a, b in [(1, 0), (.5, .866), (-.5, .866), (-1, 0), (-.5, -.866), (.5, -.866)])
+            out += f'<polygon points="{points}" fill="{island}"/>'
+            if (q, r) in green | red:
+                out += (f'<circle cx="{x + 1}" cy="{y + 3:.1f}" r="14" fill="{INK}" opacity=".3"/>'
+                        f'<circle cx="{x}" cy="{y:.1f}" r="14" fill="url(#{"leaf" if (q, r) in green else "cherry"})"/>')
+    return out
+
+
+def cipher_art():
+    """ZI: plain text on the left, the start of the same lines after RC4 with the key "sstjepa" on the right."""
+    plain = ["I build", "software", "from Nis", "Serbia"]
+    secret = ["C2 EC 77 16 28", "4C 6A CB 2B BA", "20 69 AE 2C 7B", "25 A4 4A 14 FE"]
+    out = rect(0, 0, 480, 180, "url(#belly)")
+    for i, (before, after) in enumerate(zip(plain, secret)):
+        out += SEMI.draw(before, 164, 48 + i * 34, 22, PAPER, "end") + SEMI.draw(after, 316, 48 + i * 34, 20, "#62BAC4")
+    return out + (f'<path d="M208 88V64a32 32 0 0 1 64 0V88" fill="none" stroke="#5D6B71" stroke-width="16"/>'
+                  f'<path d="M208 88V64a32 32 0 0 1 64 0V88" fill="none" stroke="#D3DCDD" stroke-width="10"/>'
+                  f'{rect(192, 80, 96, 74, "#8A5C04", 12)}{rect(192, 80, 96, 69, "url(#lemon)", 12)}'
+                  f'<circle cx="240" cy="108" r="9" fill="{INK}"/><path d="M240 108v22" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>')
+
+
+def reel_art():
+    """Any other project: a stop on the reel."""
+    return (rect(0, 0, 480, 180, PAPER) + lit("bell", 240, -14, 100, .8) + lit("plum", 240, 90, 104) + lit("cherry", 240, 194, 100, .8)
+            + rect(0, 0, 480, 180, "url(#drum)"))
+
+
+ART = {"pin": map_art, "picture": photo_art, "hexes": atoll_art, "lock": cipher_art}
+
+
+def heading(text, theme, phone):
+    return svg(400 if phone else 1000, 36, SLAB.draw(text, 0, 28, 24, theme["text"]))
+
+
+def project_card(project, index, theme, phone):
+    """Half a row wide. Phones get the picture, the name and the tools."""
+    slot, height, gap, art, pad = (200, 236, 12, 108, 12) if phone else (500, 340, 20, 176, 20)
+    x, width = index % 2 * gap / 2, slot - gap / 2
     action, color = ("View code", theme["accent"]) if project["url"] else ("Private for now", theme["muted"])
-    width = 400 if phone else 1000
-    text_x, text_width, size, most = (76, 324, 17, 3) if phone else (96, 760, 19, 1)
-    lines = TEXT.wrap(text, size, text_width)
-    if len(lines) > most:
-        lines = [*lines[:most - 1], lines[most - 1].rstrip(",.") + "…"]
-    title = min(23, (324 if phone else 480) / SLAB.width(project["title"], 1))
-    body = rect(0, 0, width, 2, theme["line"])
+    body = (f'<clipPath id="card">{rect(x, 0, width, height - gap, "#000", 14)}</clipPath><g clip-path="url(#card)">'
+            f'<svg x="{x}" y="0" width="{width}" height="{art}" viewBox="0 0 480 180" preserveAspectRatio="xMidYMid slice">{ART.get(project["symbol"], reel_art)()}</svg></g>')
+    body += rect(x + .75, .75, width - 1.5, height - gap - 1.5, "none", 13.25, f'stroke="{theme["line"]}" stroke-width="1.5"')
+    left, inside, bottom = x + pad, width - pad * 2, height - gap - (16 if phone else 20)
+    title = min(18 if phone else 24, inside / SLAB.width(project["title"], 1))
+    body += SLAB.draw(project["title"], left, art + (28 if phone else 38), title, theme["text"])
     if phone:
-        height = 100 + len(lines) * 24 + 26
-        body += tile(project["symbol"], 0, 22, 60, 10, theme) + SLAB.draw(project["title"], text_x, 42, title, theme["text"])
-        body += TEXT.draw(project["tech"], text_x, 68, 16, theme["muted"])
-        for i, line in enumerate(lines):
-            body += TEXT.draw(line, text_x, 96 + i * 24, size, theme["second"])
-        body += SEMI.draw(action, text_x, 100 + len(lines) * 24, 16, color)
-    else:
-        height = 112
-        body += tile(project["symbol"], 0, 20, 72, 12, theme) + SLAB.draw(project["title"], text_x, 50, title, theme["text"])
-        body += TEXT.draw(project["tech"], 1000, 50, 18, theme["muted"], "end")
-        for line in lines:
-            body += TEXT.draw(line, text_x, 80, size, theme["second"])
-        body += SEMI.draw(action, 1000, 80, 18, color, "end")
-    return svg(width, height, body)
+        for i, line in enumerate(clip(TEXT.wrap(project["tech"], 15, inside), 2)):
+            body += TEXT.draw(line, left, art + 52 + i * 19, 15, theme["second"])
+        return svg(slot, height, body + SEMI.draw(action, left, bottom, 15, color), HERO_DEFS)
+    text = "".join(c for c in project["text"] if ord(c) in TEXT.cmap)  # a description may hold emoji
+    for i, line in enumerate(clip(TEXT.wrap(text, 19, inside), 2)):
+        body += TEXT.draw(line, left, art + 68 + i * 25, 19, theme["second"])
+    body += TEXT.draw(project["tech"], left, bottom, 17, theme["muted"]) + SEMI.draw(action, x + width - pad, bottom, 18, color, "end")
+    return svg(slot, height, body, HERO_DEFS)
+
+
+def clip(lines, most):
+    return lines if len(lines) <= most else [*lines[:most - 1], lines[most - 1].rstrip(",.") + "…"]
 
 
 def collect_projects(pinned, repos):
@@ -528,10 +580,11 @@ def main():
         files[f"link-{label.lower()}-phone"] = button(label, handle, i, True)
     for mode, theme in THEMES.items():
         for size, phone in (("", False), ("-phone", True)):
-            files[f"stats{size}-{mode}"] = stats(profile, days, total, since, repos, theme, phone)
-            files[f"projects{size}-{mode}"] = projects_heading(theme, phone)
-            for p in projects:
-                files[f"project-{p['repo']}{size}-{mode}"] = project_row(p, theme, phone)
+            files[f"toolbox{size}-{mode}"] = toolbox(profile["tools"], theme, phone)
+            files[f"stats{size}-{mode}"] = stats(days, total, since, repos, theme, phone)
+            files[f"projects{size}-{mode}"] = heading("Projects", theme, phone)
+            for i, p in enumerate(projects):
+                files[f"project-{p['repo']}{size}-{mode}"] = project_card(p, i, theme, phone)
     for old in ASSETS.glob("*.svg"):
         if old.name != "icon.svg":
             old.unlink()
@@ -540,21 +593,23 @@ def main():
 
     links = "".join(f'<a href="{escape(url)}">{picture("link-" + label.lower(), f"{label} {handle}", False, "24.9%")}</a>'
                     for label, url in profile["links"])
-    rows = []
+    cards = ""
     for p in projects:
-        row = picture(f"project-{p['repo']}", f"{p['title']}: {p['text']}. {p['tech']}")
-        rows.append(f'<a href="{escape(p["url"])}">{row}</a>' if p["url"] else row)
+        card = picture(f"project-{p['repo']}", f"{p['title']}: {p['text']}. {p['tech']}", width="49.9%")
+        cards += f'<a href="{escape(p["url"])}">{card}</a>' if p["url"] else card
     tools = ". ".join(f"{label}: {value}" for label, value in profile["tools"].items())
-    summary = f"{tools}. {len(repos)} public projects, {total} contributions in the last 12 months"
+    summary = f"{len(repos)} public projects, {total} contributions in the last 12 months"
     (ROOT / "README.md").write_text(f"""<!-- Generated by scripts/build.py. Edit profile.json instead. -->
 <a href="https://github.com/{profile["login"]}" title="Spin again">{picture("hero", ". ".join([" ".join(profile["name"]), *profile["about"]]), False)}</a>
 
 <p>{links}</p>
 
+{picture("toolbox", tools)}
+
 {picture("stats", summary)}
 
 {picture("projects", "Projects")}
-{chr(10).join(rows)}
+{cards}
 
 <sub>Redrawn twice a day by a GitHub Action</sub>
 """)

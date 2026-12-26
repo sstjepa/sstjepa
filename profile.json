@@ -7,9 +7,9 @@
     "Faculty of Electronic Engineering, University of Niš"
   ],
   "tools": {
-    "Languages": "C#, JavaScript, Kotlin, Python, C++",
+    "Languages": "TypeScript, JavaScript, C#, Kotlin, Python",
     "Backend": "ASP.NET Core, MongoDB, Firebase",
-    "Frontend": "React, Vite, Jetpack Compose",
+    "Frontend": "React, Vite",
     "Testing": "NUnit, Playwright"
   },
   "links": [
@@ -23,7 +23,7 @@
       "repo": "City-Slagalica",
       "title": "City Slagalica",
       "text": "Android game for exploring a city: reach a place, unlock its quiz, climb the leaderboard",
-      "tech": "Kotlin, Jetpack Compose, Firebase",
+      "tech": "Kotlin, Firebase",
       "symbol": "pin"
     },
     {
@@ -44,7 +44,7 @@
       "repo": "Projekat-ZI",
       "title": "ZI",
       "text": "Desktop file encryption with RC4 and XTEA-CBC written from scratch",
-      "tech": "C#, Windows Forms",
+      "tech": "C#, WPF",
       "symbol": "lock"
     }
   ]

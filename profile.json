@@ -18,6 +18,7 @@
     ["Instagram", "https://www.instagram.com/sstjepa/"],
     ["X", "https://x.com/sstjepa"]
   ],
+  "move_coins": {"2026-10": 13, "2026-11": 17, "2026-12": -30},
   "projects": [
     {
       "repo": "City-Slagalica",
@@ -34,8 +35,8 @@
       "symbol": "picture"
     },
     {
-      "repo": "PythonProject",
-      "title": "Atoll",
+      "repo": "Atoll-Game",
+      "title": "Atoll Game",
       "text": "Hex-board strategy game for two players or against the computer",
       "tech": "Python",
       "symbol": "hexes"

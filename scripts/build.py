@@ -5,6 +5,7 @@ Run locally with: GITHUB_TOKEN=$(gh auth token) python scripts/build.py
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 from datetime import date
 from html import escape
@@ -323,7 +324,9 @@ def toolbox(tools, theme, phone):
             else:
                 body += SLAB.draw(name[:1], x + size / 2, y + 34 + size / 2 + 11, 30, LEAF, "middle")
             for i, line in enumerate(TEXT.wrap(name, text, pitch - 2)):
-                body += TEXT.draw(line, x + size / 2, y + 34 + size + 20 + i * 17, text, theme["second"], "middle")
+                wide = TEXT.width(line, text)
+                fit = min(1, (pitch - 11) / wide)  # a long name shrinks to clear its neighbour and never starts outside the picture
+                body += TEXT.draw(line, max(x + size / 2, wide * fit / 2), y + 34 + size + 20 + i * 17, round(text * fit, 1), theme["second"], "middle")
             x += pitch
         x += between
     return svg(width, y + 134, body)
@@ -371,17 +374,16 @@ def language_bar(shares, x, y, width, size, theme):
     return out
 
 
-def monthly(days):
-    """Contributions in each of the last 12 calendar months, oldest first."""
+def monthly(days, moved):
+    """Contributions in each of the last 12 calendar months, oldest first, after move_coins from profile.json."""
     sums = {}
     for day, count in days:
         sums[day.year, day.month] = sums.get((day.year, day.month), 0) + count
-    return [(date(year, month, 1).strftime("%b"), count) for (year, month), count in sorted(sums.items())[-12:]]
+    return [(date(year, month, 1).strftime("%b"), max(0, count + moved.get(f"{year}-{month:02}", 0))) for (year, month), count in sorted(sums.items())[-12:]]
 
 
-def coin_chart(days, x, y, width, tall, size, theme):
+def coin_chart(months, x, y, width, tall, size, theme):
     """A stack of coins for every month. When a stack would get too tall, a coin is worth more."""
-    months = monthly(days)
     worth = max(1, -(-max(count for _, count in months) // 14))
     step, base, thick = width / len(months), y + tall, (tall - 72) / 14
     body = SLAB.draw("Coins by month", x, y + 28, 24, theme["text"])
@@ -398,7 +400,7 @@ def coin_chart(days, x, y, width, tall, size, theme):
     return body
 
 
-def stats(days, total, since, repos, theme, phone):
+def stats(days, months, total, since, repos, theme, phone):
     streak = len(current_streak(days))
     live = [("Public projects", str(len(repos))), ("Contributions in 12 months", f"{total:,}"),
             ("Current streak", f"{streak} day" + ("" if streak == 1 else "s")), ("On GitHub since", since)]
@@ -407,7 +409,7 @@ def stats(days, total, since, repos, theme, phone):
     body = SLAB.draw("On GitHub", 0, 28, 24, theme["text"]) + leaders(live, 0, 72, width, size, step, theme)
     if shares:
         body += language_bar(shares, 0, 72 + step * 3 + 20, width, size - 1, theme)
-    body += coin_chart(days, 0, 262, 400, 176, 16, theme) if phone else coin_chart(days, 500, 0, 500, 212, 18, theme)
+    body += coin_chart(months, 0, 262, 400, 176, 16, theme) if phone else coin_chart(months, 500, 0, 500, 212, 18, theme)
     return svg(400 if phone else 1000, 476 if phone else 252, body, ball("lemon", "#FFF0A6", LEMON, "#B97F06"))
 
 
@@ -501,10 +503,14 @@ def cipher_art():
                   f'<circle cx="240" cy="108" r="9" fill="{INK}"/><path d="M240 108v22" stroke="{INK}" stroke-width="8" stroke-linecap="round"/>')
 
 
-def reel_art():
-    """Any other project: a stop on the reel."""
-    return (rect(0, 0, 480, 180, PAPER) + lit("bell", 240, -14, 100, .8) + lit("plum", 240, 90, 104) + lit("cherry", 240, 194, 100, .8)
-            + rect(0, 0, 480, 180, "url(#drum)"))
+def reel_art(project):
+    """Any other project: a reel that stopped on the logo of its language, or on its own first letter."""
+    logo = LOGOS.get(project["tech"].split(", ")[0])
+    def stop(y):
+        if logo:
+            return f'<path transform="translate(196.8 {y - 43.2:.1f}) scale(3.6)" d="{logo["path"]}" fill="{logo["color"]}"/>'
+        return SLAB.draw(project["title"][:1].upper(), 240, y + 38, 106, LEAF, "middle")
+    return rect(0, 0, 480, 180, PAPER) + stop(-22) + stop(90) + stop(202) + rect(0, 0, 480, 180, "url(#drum)")
 
 
 ART = {"pin": map_art, "picture": photo_art, "hexes": atoll_art, "lock": cipher_art}
@@ -518,9 +524,10 @@ def project_card(project, index, theme, phone):
     """Half a row wide. Phones get the picture, the name and the tools."""
     slot, height, gap, art, pad = (200, 236, 12, 108, 12) if phone else (500, 340, 20, 176, 20)
     x, width = index % 2 * gap / 2, slot - gap / 2
+    draw = ART.get(project.get("symbol"))
     action, color = ("View code", theme["accent"]) if project["url"] else ("Private for now", theme["muted"])
     body = (f'<clipPath id="card">{rect(x, 0, width, height - gap, "#000", 14)}</clipPath><g clip-path="url(#card)">'
-            f'<svg x="{x}" y="0" width="{width}" height="{art}" viewBox="0 0 480 180" preserveAspectRatio="xMidYMid slice">{ART.get(project["symbol"], reel_art)()}</svg></g>')
+            f'<svg x="{x}" y="0" width="{width}" height="{art}" viewBox="0 0 480 180" preserveAspectRatio="xMidYMid slice">{draw() if draw else reel_art(project)}</svg></g>')
     body += rect(x + .75, .75, width - 1.5, height - gap - 1.5, "none", 13.25, f'stroke="{theme["line"]}" stroke-width="1.5"')
     left, inside, bottom = x + pad, width - pad * 2, height - gap - (16 if phone else 20)
     title = min(18 if phone else 24, inside / SLAB.width(project["title"], 1))
@@ -540,9 +547,24 @@ def clip(lines, most):
     return lines if len(lines) <= most else [*lines[:most - 1], lines[most - 1].rstrip(",.") + "…"]
 
 
-def collect_projects(pinned, repos):
+def current_name(login, repo):
+    """GitHub redirects the old name of a renamed repo. A private repo is not found and keeps the name it has."""
+    request = urllib.request.Request(f"https://api.github.com/repos/{login}/{repo}",
+                                     headers={"Authorization": f"Bearer {os.environ['GITHUB_TOKEN']}"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            found = json.load(response)
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        return repo
+    return repo if found["private"] else found["name"]
+
+
+def collect_projects(login, pinned, repos):
     """Pinned projects first, linked once their repo is public; then every other public repo."""
     public = {r["name"]: r for r in repos}
+    pinned = [p if p["repo"] in public else {**p, "repo": current_name(login, p["repo"])} for p in pinned]
     projects = [{**p, "url": public.pop(p["repo"], {}).get("url")} for p in pinned]
     for repo in public.values():
         projects.append({
@@ -550,7 +572,6 @@ def collect_projects(pinned, repos):
             "title": re.sub(r"[-_]+", " ", repo["name"]),
             "text": repo["description"] or "",
             "tech": (repo["primaryLanguage"] or {}).get("name", ""),
-            "symbol": "plum",
             "url": repo["url"],
         })
     return projects
@@ -571,7 +592,8 @@ def picture(name, alt, themed=True, width="100%"):
 def main():
     profile = json.loads((ROOT / "profile.json").read_text())
     days, total, since, repos = fetch(profile["login"])
-    projects = collect_projects(profile["projects"], repos)
+    projects = collect_projects(profile["login"], profile["projects"], repos)
+    months = monthly(days, profile["move_coins"])
 
     files = {"hero": hero(profile), "hero-phone": hero_phone(profile)}
     handle = f"@{profile['login']}"
@@ -581,7 +603,7 @@ def main():
     for mode, theme in THEMES.items():
         for size, phone in (("", False), ("-phone", True)):
             files[f"toolbox{size}-{mode}"] = toolbox(profile["tools"], theme, phone)
-            files[f"stats{size}-{mode}"] = stats(days, total, since, repos, theme, phone)
+            files[f"stats{size}-{mode}"] = stats(days, months, total, since, repos, theme, phone)
             files[f"projects{size}-{mode}"] = heading("Projects", theme, phone)
             for i, p in enumerate(projects):
                 files[f"project-{p['repo']}{size}-{mode}"] = project_card(p, i, theme, phone)
